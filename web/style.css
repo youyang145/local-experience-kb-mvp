@@ -513,9 +513,16 @@ html.embed .split { display: grid; grid-template-columns: 360px 1fr; gap: 14px; 
 html.embed .split.has-detail .listpane { display: block; }
 html.embed .split:not(.has-detail) .detail { display: block; }
 
-/* 小窗口自适应：窄了就退回单列（宽窗口仍显示完整三栏） */
+/* 小窗口：侧栏收窄成标签栏，保留知识库/经验/索引/MCP/设置入口 */
 @media (max-width: 720px) {
-  html.embed .sidebar { display: none; }
+  html.embed .sidebar {
+    display: flex; width: 76px; flex-basis: 76px;
+    padding: 10px 4px; gap: 2px;
+  }
+  html.embed .sidebar button {
+    font-size: 11px; padding: 9px 2px; text-align: center;
+  }
+  html.embed .sidebar .tiny { display: none; }
   html.embed .main { padding: 10px; }
   html.embed .split { grid-template-columns: 1fr; gap: 0; }
   html.embed .split.has-detail .listpane { display: none; }

@@ -6,7 +6,6 @@
  *
  * 返回带 complete / coverage / strategies，调用方不许在 complete=false 时声称"找全了"。
  */
-import os from 'node:os'
 import { searchBlocks } from './db.mjs'
 import { softSearch } from './consult.mjs'
 import { deepScan } from './deepscan.mjs'
@@ -51,6 +50,10 @@ function merge(lists, limit) {
  * @param {number} [options.limit]
  * @param {boolean} [options.includeRefuted]
  * @param {boolean} [options.allowDeep]
+ * @param {'auto'|'forward'|'reverse'|'middle'|'binary'|'random'|'cooperative'} [options.deepMode] 深扫起点策略；auto=按设备/语料自动选
+ * @param {string[]} [options.deepChannels] 显式指定通道，优先于 deepMode
+ * @param {number} [options.deepConcurrency] 显式并发；不填按设备自动
+ * @param {boolean} [options.deepAdaptive] 是否启用低命中通道降权
  */
 export async function search(db, query, {
   home = '',
@@ -59,6 +62,10 @@ export async function search(db, query, {
   limit = 8,
   includeRefuted = false,
   allowDeep = true,
+  deepMode = 'auto',
+  deepChannels,
+  deepConcurrency,
+  deepAdaptive = true,
 } = {}) {
   const start = performance.now()
   const q = String(query ?? '').trim()
@@ -96,8 +103,11 @@ export async function search(db, query, {
     deep = await deepScan(home, q, {
       limit,
       budgetMs: remaining,
-      concurrency: Math.min(4, Math.max(1, os.cpus()?.length ?? 1)),
       complete: Boolean(cfg.deepComplete),
+      mode: deepMode,
+      channels: deepChannels,
+      concurrency: deepConcurrency,
+      adaptive: deepAdaptive,
     })
     if (deep.hits.length) {
       lists.push({ source: 'deep', rows: deep.hits, weight: 0.5 })
@@ -115,6 +125,6 @@ export async function search(db, query, {
     coverage: deep ? deep.coverage : 1,
     elapsedMs,
     profile,
-    deep: deep ? { filesRead: deep.filesRead, bytes: deep.bytes, complete: deep.complete, coverage: deep.coverage } : null,
+    deep: deep ? { filesRead: deep.filesRead, bytes: deep.bytes, complete: deep.complete, coverage: deep.coverage, strategies: deep.strategies, plan: deep.plan } : null,
   }
 }

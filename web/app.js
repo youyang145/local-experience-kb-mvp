@@ -71,6 +71,53 @@ async function loadOverview() {
   $('#data-home').textContent = state.overview.home
 }
 
+let deepJobId = null
+let deepPollTimer = null
+
+async function stopDeep(cancel = true) {
+  clearTimeout(deepPollTimer)
+  deepPollTimer = null
+  const id = deepJobId
+  deepJobId = null
+  if (id && cancel) {
+    try { await api('/api/deep/cancel', { method: 'POST', body: JSON.stringify({ id }) }) } catch { /* ignore */ }
+  }
+}
+
+async function startDeep() {
+  const q = state.q.trim()
+  if (!q) return toast('先在搜索框输入关键词')
+  await stopDeep()
+  const data = await api('/api/deep/start', { method: 'POST', body: JSON.stringify({ q }) })
+  deepJobId = data.id
+  state.deepStatus = '深扫已启动，先出来的会先显示…'
+  render()
+  let cursor = 0
+  const tick = async () => {
+    if (deepJobId !== data.id) return
+    try {
+      const d = await api(`/api/deep/poll?id=${encodeURIComponent(data.id)}&cursor=${cursor}`)
+      if (deepJobId !== data.id) return
+      if (d.hits.length) {
+        const seen = new Set(state.blocks.map((b) => b.id))
+        for (const hit of d.hits) if (!seen.has(hit.id)) { seen.add(hit.id); state.blocks.unshift(hit) }
+        cursor = d.cursor
+      }
+      state.deepStatus = d.done
+        ? `深扫完成：${d.total} 条｜覆盖 ${d.coverage == null ? '?' : (d.coverage * 100).toFixed(1) + '%'}`
+        : `深扫中：已出 ${d.total} 条｜后台还在扫…`
+      render()
+      if (d.done) { deepJobId = null; return }
+      deepPollTimer = setTimeout(tick, 250)
+    } catch (error) {
+      state.deepStatus = `深扫失败：${error.message}`
+      deepJobId = null
+      render()
+    }
+  }
+  tick()
+}
+
 async function loadBlocks() {
   if (state.q.trim()) {
     const data = await api(`/api/search?q=${encodeURIComponent(state.q)}&limit=60`)
@@ -87,6 +134,10 @@ async function loadBlocks() {
 
 async function openBlock(id) {
   state.detail = await api(`/api/blocks/${encodeURIComponent(id)}`)
+  state.view = 'kb'
+  const url = new URL(location.href)
+  url.searchParams.set('block', String(id))
+  history.replaceState(null, '', url)
   render()
   saveUi()
 }
@@ -904,6 +955,8 @@ function bind() {
     let timer = null
     search.oninput = () => {
       state.q = search.value
+      stopDeep()
+      state.deepStatus = ''
       clearTimeout(timer)
       timer = setTimeout(async () => { await loadBlocks(); render() }, 220)
     }
@@ -1016,6 +1069,7 @@ function bind() {
           return refreshAll()
         }
         if (act === 'focus-search') { document.getElementById('search-input')?.focus(); return }
+        if (act === 'deep') return startDeep()
         if (act === 'goto-index') return switchView('index')
         if (act === 'toggle-group') {
           const group = btn.dataset.group
@@ -1410,8 +1464,12 @@ async function boot() {
       const tops = new Set(state.blocks.map((b) => String(b.domain ?? '').split('/')[0]).filter(Boolean))
       state.collapsed = tops
     }
-    // 还原上次打开的那一条
-    if (saved?.detail?.id) {
+    // 深链：?block=<id> 优先于“上次打开的块”
+    const deepId = new URLSearchParams(location.search).get('block')
+    if (deepId) {
+      try { await openBlock(deepId) } catch { /* 块被删了就回到普通启动 */ }
+    } else if (saved?.detail?.id) {
+      // 还原上次打开的那一条
       try { await openBlock(saved.detail.id) } catch { /* 那条被删了就跳过 */ }
     }
 

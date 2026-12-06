@@ -14,6 +14,7 @@ import { consult, indexSummary, readBodies } from './consult.mjs'
 import { planIngest, applyPlan } from './ingest.mjs'
 import { submit } from './proposals.mjs'
 import { counts } from './db.mjs'
+import { citationFooter } from './cite.mjs'
 import { search } from './search.mjs'
 
 const PROTOCOL = '2024-11-05'
@@ -51,7 +52,7 @@ const TOOLS = [
   {
     name: 'kb_consult',
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-    description: '查本地知识库：先判要不要查，再给索引摘要与命中（简介，不含全文）。用于技术问题、排错、需要历史经验时。',
+    description: '项目事实第一入口：版本、设计、参数、进度、决定、坑、测试结果、模块位置，先查它；返回索引摘要、命中简介和反例。代码只用于验证。',
     inputSchema: {
       type: 'object',
       properties: {
@@ -64,13 +65,15 @@ const TOOLS = [
   {
     name: 'kb_deep',
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-    description: '文件级深扫：索引查不到、或要找附件/文件时用。四方向互助补全扫 blocks 目录，比 consult 慢；返回覆盖率与完整性，默认不用。',
+    description: '文件级深扫：索引查不到、或要找附件/文件时用。多通道从不同起点互助补全，按设备自动选并发；返回覆盖率与完整性，默认不用。',
     inputSchema: {
       type: 'object',
       properties: {
         query: { type: 'string', description: '要找的关键词或文件线索' },
         limit: { type: 'integer', minimum: 1, maximum: 10, description: '最多几条，默认 5' },
         complete: { type: 'boolean', description: 'true=扫完再返回；false=按预算提前停（默认 false）' },
+        mode: { type: 'string', enum: ['auto', 'forward', 'reverse', 'middle', 'binary', 'random'], description: '起点策略；默认 auto（按设备/语料自动）' },
+        concurrency: { type: 'integer', minimum: 1, maximum: 8, description: '并发数；不填按设备自动' },
       },
       required: ['query'],
     },
@@ -191,6 +194,7 @@ function formatConsult(db, args) {  const query = String(args?.query ?? '').trim
       lines.push(`- ${row.id}｜${row.domain}｜${row.type}｜${row.title}`)
       if (row.summary) lines.push(`  ${row.summary}`)
     }
+    lines.push(citationFooter(result.rows, process.env.KB_PANEL_URL || 'http://127.0.0.1:7788'))
   } else if (result.zeroHit?.text) {
     lines.push('', result.zeroHit.text)
   } else {
@@ -212,6 +216,8 @@ async function formatDeep(db, args, home) {
     mode: 'deep',
     profile: args?.complete ? 'complete' : 'balanced',
     limit,
+    deepMode: args?.mode ? String(args.mode) : 'auto',
+    deepConcurrency: args?.concurrency ? Number(args.concurrency) : undefined,
   })
   if (!result.rows.length) return textResult(wrapData('深扫没有命中。'))
   const lines = [`深扫命中 ${result.rows.length} 条｜覆盖 ${(result.coverage * 100).toFixed(1)}%｜${result.complete ? '完整' : '未扫完（预算到）'}`]
@@ -219,6 +225,7 @@ async function formatDeep(db, args, home) {
     lines.push(`- ${row.id}｜${row.domain || '—'}｜${row.title}`)
     if (row.summary) lines.push(`  ${row.summary}`)
   }
+  lines.push(citationFooter(result.rows, process.env.KB_PANEL_URL || 'http://127.0.0.1:7788'))
   return textResult(wrapData(lines.join('\n')))
 }
 
@@ -234,7 +241,8 @@ function formatRead(db, args) {
   if (!ids.length) return textResult('给一个或多个 id（最多 3 个）。先用 kb_consult 拿 id。')
   const rows = readBodies(db, ids, { max: 3 })
   if (!rows.length) return textResult('没找到这些 id 的正文，先用 kb_consult 确认 id。')
-  return textResult(wrapData(rows.map((row) => `# ${row.title}\n分区：${row.domain}\nid：${row.id}\n\n${row.body}`).join('\n\n---\n\n')))
+  const body = rows.map((row) => `# ${row.title}\n分区：${row.domain}\nid：${row.id}\n\n${row.body}`).join('\n\n---\n\n')
+  return textResult(wrapData(body + citationFooter(rows, process.env.KB_PANEL_URL || 'http://127.0.0.1:7788')))
 }
 
 /**
@@ -300,9 +308,10 @@ export async function handleMcp(body, db, { home, sessionId } = {}) {
         writeScope: WRITE_SCOPE,
         instructions: [
           '本地经验库。用法：',
-          '1. 技术问题、排错、需要历史经验时先调 kb_consult(query)；闲聊不查；零命中就用自己的知识答，并说明不是来自本库。',
-          '2. 想知道库的结构，调 kb_index()；本段索引每轮自动重建，不会因为聊得久就消失，但内容只是目录。',
+          '1. 项目事实优先：问本项目的事实（版本、设计、参数、进度、决定、坑、测试结果、模块位置）时，第一动作必须是 kb_consult(query)，不要先翻代码，也不要把“项目”默认当成“源码”。代码只用于验证；库与代码冲突时先报告冲突。技术问题、排错、需要历史经验也先查；闲聊不查；零命中说明不是来自本库。',
+          '2. 想知道库的结构，调 kb_index()；本段索引每轮自动重建，只是目录快照，不是库的全部内容，标题没出现不代表库里没有；不会因为聊得久就消失。',
           '3. 读取分三级：本段索引（L1）→ kb_consult 的命中标题+简介（L2）→ 需要细节再用 kb_read(ids) 读正文（L3，最多 3 条）。别一次读很多。',
+          '3.2 引用规则：回答实际用了 kb_consult / kb_read 的命中时，句末标 [n]，并保留工具返回的来源块（id + 打开链接）；没用到不要贴来源，不许编造 id 或链接。',
           '3.1 只有索引查不到、或明确要找附件/文件时，才用 kb_deep(query)；它扫文件、慢，返回带覆盖率和完整性，普通文本问题不要用。',
           `4. 写入是受限的：${WRITE_SCOPE}。新材料用 kb_stage 进收件箱，不要说自己“已入库”。`,
           '5. 用了经验用 kb_record 记账；想改结论用 kb_recommend + 理由，只进「待拍板」，由人决定。',

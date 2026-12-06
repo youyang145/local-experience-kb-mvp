@@ -12,6 +12,7 @@ export const state = {
   q: '',
   domain: '',
   warnings: [],
+  deepStatus: '',
   expTab: 'main',
   experiences: [],
   proposals: [],

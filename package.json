@@ -1,8 +1,8 @@
 {
-  "name": "local-experience-kb-mvp",
-  "version": "0.6.2",
+  "name": "dsh-kb",
+  "version": "0.7.0",
   "private": true,
-  "description": "本地经验库的参考实现（MVP）：Markdown 块 + 可重建索引 + 三级读取 + 经验记账/提案 + 面板 + MCP + 配对授权",
+  "description": "本地知识库插件（R0）：存储、寻址、收录、检索、经验记账、批量共判",
   "type": "module",
   "engines": {
     "node": ">=22.13.0"
@@ -10,18 +10,31 @@
   "bin": {
     "kb": "bin/kb.mjs"
   },
+  "main": "src/index.mjs",
   "files": [
     "bin/kb.mjs",
-    "src/**/*.mjs",
-    "web/**",
-    "scripts/bench-search.mjs"
+    "src/**/*.mjs"
   ],
+  "license": "Apache-2.0",
   "scripts": {
     "test": "node test/run.mjs",
+    "eval": "node bin/kb.mjs eval",
     "bench": "node scripts/bench-search.mjs",
-    "serve": "node bin/kb.mjs serve --port 7788",
-    "demo": "node scripts/demo-e2e.mjs"
-  },
-  "license": "Apache-2.0"
+    "serve": "node bin/kb.mjs serve --port 7788"
+  }
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 

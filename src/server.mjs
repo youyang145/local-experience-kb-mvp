@@ -23,6 +23,7 @@ import { loadSettings, saveSettings } from './settings.mjs'
 import { createAuth } from './auth.mjs'
 import { listProposals, decide, probationItems } from './proposals.mjs'
 import { softSearch } from './consult.mjs'
+import { deepScan } from './deepscan.mjs'
 import { searchWithWarnings, warningsForApply } from './warnings.mjs'
 import { handleMcp, mcpInfo, setMcpEnabled } from './mcp.mjs'
 import { createBackup, listBackups, restoreBackup } from './backup.mjs'
@@ -32,6 +33,7 @@ import { pending, pendingCount } from './review.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const webDir = path.join(here, '..', 'web')
+const deepJobs = new Map()
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -320,6 +322,63 @@ export function createHandler({ home }) {
         if (!q.trim()) { json(res, 200, { ok: true, data: { rows: [], warnings: [] } }); return }
         const result = searchWithWarnings(db, q, { limit })
         json(res, 200, { ok: true, data: result })
+        return
+      }
+
+      // 深扫任务：先扫描、边扫边把命中放进 job.hits；前端轮询增量。
+      if (req.method === 'POST' && url.pathname === '/api/deep/start') {
+        const body = await readJson(req)
+        const q = String(body.q ?? '').trim()
+        if (!q) { json(res, 400, { ok: false, error: '缺少 q' }); return }
+        const id = `deep-${Date.now()}-${Math.random().toString(16).slice(2, 7)}`
+        const job = { id, hits: [], done: false, canceled: false, result: null, error: '' }
+        deepJobs.set(id, job)
+        deepScan(home, q, {
+          mode: 'auto',
+          complete: true,
+          limit: 1000,
+          onHit: (hit) => job.hits.push(hit),
+          shouldStop: () => job.canceled,
+        }).then((result) => {
+          job.result = result
+          job.done = true
+        }).catch((error) => {
+          job.error = String(error?.message ?? error)
+          job.done = true
+        })
+        setTimeout(() => deepJobs.delete(id), 5 * 60 * 1000)
+        json(res, 200, { ok: true, data: { id } })
+        return
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/deep/poll') {
+        const id = url.searchParams.get('id') ?? ''
+        const cursor = Math.max(0, Number(url.searchParams.get('cursor') ?? 0))
+        const job = deepJobs.get(id)
+        if (!job) { json(res, 404, { ok: false, error: '任务不存在或已过期' }); return }
+        const hits = job.hits.slice(cursor)
+        json(res, 200, {
+          ok: true,
+          data: {
+            hits,
+            cursor: cursor + hits.length,
+            total: job.hits.length,
+            done: job.done,
+            canceled: job.canceled,
+            error: job.error,
+            coverage: job.result?.coverage ?? null,
+            complete: job.result?.complete ?? false,
+            elapsedMs: job.result?.elapsedMs ?? null,
+          },
+        })
+        return
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/deep/cancel') {
+        const body = await readJson(req)
+        const job = deepJobs.get(String(body.id ?? ''))
+        if (job) job.canceled = true
+        json(res, 200, { ok: true, data: { canceled: Boolean(job) } })
         return
       }
 

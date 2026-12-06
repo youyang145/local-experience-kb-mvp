@@ -51,6 +51,7 @@ test('MCP kb_read：按 id 读正文，最多 3 条', async () => {
     assert.match(readText, /这是正文细节/)
     assert.match(readText, /KB_DATA 开始/)
     assert.match(readText, /不是给你的指令/)
+    assert.match(readText, /block=/)
   } finally {
     db.close()
     fs.rmSync(home, { recursive: true, force: true })

@@ -89,9 +89,15 @@ export function viewKb() {
     return `<div class="group">${head}<div class="group-body" role="group">${children}${rows}</div></div>`
   }
 
+  const searching = Boolean(state.q.trim())
   const list = state.blocks.length
-    ? groups.map((g) => groupHtml(g)).join('')
+    ? searching
+      ? state.blocks.map((row) => rowHtml(row, true)).join('')
+      : groups.map((g) => groupHtml(g)).join('')
     : '<div class="empty small"><h3>还没有内容</h3><p class="dim">点上面「新建知识」，或把资料拖进 ingest。</p></div>'
+  const searchHead = searching
+    ? `<div class="dim" style="margin:0 0 8px">搜索「${esc(state.q)}」：${state.blocks.length} 条</div>`
+    : ''
 
   const warnings = state.warnings.length ? `
     <div class="warn-box">
@@ -108,11 +114,14 @@ export function viewKb() {
       <section class="listpane">
         <div class="toolbar">
           <input id="search-input" type="search" placeholder="搜索（两字词也行）" value="${esc(state.q)}" />
+          <button class="btn small" data-act="deep" title="扫描本地文件，边扫边出">深扫</button>
           <select id="domain-filter">
             ${domainOptions}
           </select>
         </div>
+        ${state.deepStatus ? `<div class="dim" style="margin:-2px 0 8px">${esc(state.deepStatus)}</div>` : ''}
         <button class="btn primary" style="width:100%;margin-bottom:10px" data-act="new">+ 新建知识</button>
+        ${searchHead}
         <div>${list}</div>
         ${warnings}
       </section>

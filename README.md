@@ -73,7 +73,7 @@ dsh plugin --profile <profile> add github:youyang145/dsh-plugin-local-kb --ignor
 ## 测试
 
 ```bash
-npm test                   # 53 项库测试（顺序导入，不依赖 test runner 子进程）
+npm test                   # 63 项库测试（顺序导入，不依赖 test runner 子进程）
 node 测试/run-checks.mjs   # 12 项端到端检查（在骨架仓库里）
 ```
 

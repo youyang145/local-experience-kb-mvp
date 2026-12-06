@@ -271,19 +271,24 @@ function cmdPath(positional) {
 async function cmdDeep(flags, positional) {
   const { home, db } = open()
   const query = positional.join(' ').trim()
-  if (!query) throw new Error('用法：kb deep <关键词> [--profile quick|balanced|complete] [--limit N]')
+  if (!query) throw new Error('用法：kb deep <关键词> [--mode auto|forward|reverse|middle|binary|random] [--concurrency N] [--profile quick|balanced|complete] [--limit N]')
   try {
     const result = await search(db, query, {
       home,
       mode: 'deep',
       profile: flags.profile ? String(flags.profile) : 'balanced',
       limit: Number(flags.limit ?? 10),
+      deepMode: flags.mode ? String(flags.mode) : 'auto',
+      deepConcurrency: flags.concurrency ? Number(flags.concurrency) : undefined,
     })
     if (!result.rows.length) { console.log('深扫没有命中'); return 1 }
     for (const [i, row] of result.rows.entries()) {
       console.log(`${i + 1}. [${(row.sources ?? ['deep']).join('+')}] ${row.title}（${row.domain || '—'}）`)
     }
     console.log(`\n覆盖 ${(result.coverage * 100).toFixed(1)}%｜完整=${result.complete ? '是' : '否'}｜${result.elapsedMs.toFixed(0)} ms`)
+    if (result.deep?.plan) {
+      console.log(`策略 ${result.deep.strategies.join('+')}｜并发 ${result.deep.plan.concurrency}｜${result.deep.plan.reason}`)
+    }
     return 0
   } finally {
     db.close()
