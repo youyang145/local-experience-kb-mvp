@@ -86,6 +86,11 @@ export function blockToText(block) {
       pinned: Boolean(block.accounting?.pinned),
       last_seen_at: block.accounting?.last_seen_at ?? '',
       last_used_at: block.accounting?.last_used_at ?? '',
+      last_event_type: block.accounting?.last_event_type ?? '',
+      last_event_at: block.accounting?.last_event_at ?? '',
+      last_event_used: block.accounting?.last_event_used ?? 0,
+      last_event_succeeded: block.accounting?.last_event_succeeded ?? 0,
+      last_event_occurrences: block.accounting?.last_event_occurrences ?? 0,
     }
     if (Array.isArray(block.evidence) && block.evidence.length) meta.evidence = block.evidence
   }

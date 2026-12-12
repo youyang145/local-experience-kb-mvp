@@ -118,7 +118,7 @@ const TOOLS = [
   {
     name: 'kb_recommend',
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
-    description: '给某条经验提建议：转正或推翻，必须带理由。只进「待拍板」，由人一票决定，AI 不执行。',
+    description: '给某条经验提建议：转正或推翻，必须带理由。只进「待拍板」，由人一票决定，AI 不执行。只在回答里说“建议”不会入队，必须调用本工具。',
     inputSchema: {
       type: 'object',
       properties: {
@@ -309,12 +309,13 @@ export async function handleMcp(body, db, { home, sessionId } = {}) {
         instructions: [
           '本地经验库。用法：',
           '1. 项目事实优先：问本项目的事实（版本、设计、参数、进度、决定、坑、测试结果、模块位置）时，第一动作必须是 kb_consult(query)，不要先翻代码，也不要把“项目”默认当成“源码”。代码只用于验证；库与代码冲突时先报告冲突。技术问题、排错、需要历史经验也先查；闲聊不查；零命中说明不是来自本库。',
+          '1.1 收敛：零命中后最多再换一个关键词查一次；仍零命中就停止检索，直接说“库内没有/不确定”，不要用端口、进程、代码猜。',
           '2. 想知道库的结构，调 kb_index()；本段索引每轮自动重建，只是目录快照，不是库的全部内容，标题没出现不代表库里没有；不会因为聊得久就消失。',
           '3. 读取分三级：本段索引（L1）→ kb_consult 的命中标题+简介（L2）→ 需要细节再用 kb_read(ids) 读正文（L3，最多 3 条）。别一次读很多。',
           '3.2 引用规则：回答实际用了 kb_consult / kb_read 的命中时，句末标 [n]，并保留工具返回的来源块（id + 打开链接）；没用到不要贴来源，不许编造 id 或链接。',
           '3.1 只有索引查不到、或明确要找附件/文件时，才用 kb_deep(query)；它扫文件、慢，返回带覆盖率和完整性，普通文本问题不要用。',
           `4. 写入是受限的：${WRITE_SCOPE}。新材料用 kb_stage 进收件箱，不要说自己“已入库”。`,
-          '5. 用了经验用 kb_record 记账；想改结论用 kb_recommend + 理由，只进「待拍板」，由人决定。',
+          '5. 用了经验用 kb_record 记账；想改结论用 kb_recommend + 理由，只进「待拍板」，由人决定。只在回答里说“建议转正/推翻”不会入队；发现该转正/该推翻时，先 kb_record，再 kb_recommend。实际套用了经验必须调用 kb_record；记错了用 undo:true 撤回最近一次。',
           '6. 主库的增删改、转正、推翻都只能由人做；不要直接改文件。',
           '7. 后续请求带上 initialize 返回的 Mcp-Session-Id 头，否则会被拒绝。',
           '8. 自检：连上后先调 kb_index()，能返回块数就是连上了；块数为 0 只说明库是空的，不是没连上。缺参数或缺会话头会返回 -32602。',

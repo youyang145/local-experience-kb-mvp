@@ -151,6 +151,8 @@ async function loadProposals() {
   const count = state.proposals.length
   $('#proposal-count').textContent = String(count)
   $('#btn-proposals').style.display = count ? '' : 'none'
+  const side = $('#proposal-count-side')
+  if (side) side.textContent = String(count)
 }
 
 // ---------- 渲染 ----------
@@ -1069,6 +1071,7 @@ function bind() {
           return refreshAll()
         }
         if (act === 'focus-search') { document.getElementById('search-input')?.focus(); return }
+        if (act === 'proposals') return openProposalModal()
         if (act === 'deep') return startDeep()
         if (act === 'goto-index') return switchView('index')
         if (act === 'toggle-group') {

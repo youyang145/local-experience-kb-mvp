@@ -43,6 +43,22 @@ test('查库判定：闲聊跳过，技术问题查', () => {
   assert.equal(shouldConsult('GG 搜不到数值怎么办').yes, true)
 })
 
+test('索引进 L1 有硬上限：长标题会截断', () => {
+  const { dir, cleanup } = tempHome()
+  try {
+    initHome(dir)
+    const db = openDb(layout(dir).db)
+    const longTitle = '这是一个非常非常长的标题'.repeat(12)
+    const block = buildCandidate({ title: longTitle, body: '正文。', domain: '测试/长标题' }, { salt: 'long' })
+    upsertBlock(db, { ...block, path: writeBlockFile(dir, block) })
+    const summary = indexSummary(db, { topDomains: 10, titlesPerDomain: 2, titleMax: 20, maxChars: 800 })
+    assert.ok(summary.text.length <= 820)
+    assert.equal(summary.text.includes(longTitle), false)
+    assert.match(summary.text, /…/)
+    db.close()
+  } finally { cleanup() }
+})
+
 test('查库：有索引摘要，整句不命中时拆词兜底', () => {
   const { dir, cleanup } = tempHome()
   try {

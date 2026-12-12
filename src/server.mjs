@@ -540,9 +540,24 @@ export function createHandler({ home }) {
 export function startServer({ home = kbHome(), port = 7788, host = '127.0.0.1' } = {}) {
   const handler = createHandler({ home })
   const server = http.createServer(handler)
-  server.listen(port, host)
   const url = `http://${host}:${port}`
-  return { server, url, home }
+  const ready = new Promise((resolve, reject) => {
+    const onError = (error) => {
+      server.removeListener('listening', onListening)
+      try { server.close() } catch { /* ignore */ }
+      reject(error)
+    }
+    const onListening = () => {
+      server.removeListener('error', onError)
+      resolve({ server, url, home })
+    }
+    server.once('error', onError)
+    server.once('listening', onListening)
+    server.listen(port, host)
+  })
+  // 调用方可以 await ready；不 await 的旧调用方也不能因为 EADDRINUSE 变成未捕获异常。
+  ready.catch(() => {})
+  return { server, url, home, ready }
 }
 
 

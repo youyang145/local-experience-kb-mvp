@@ -2,6 +2,21 @@
 
 本项目遵循 Keep a Changelog 与语义化版本。
 
+## [0.8.0] - 2026-12-12
+
+### Added
+
+- 经验记账可撤回：`last_event` 只保留最近一次，`undoLastEvent()` 回滚 `used / succeeded / occurrences`；撤回后再撤会报错。
+- L1 索引摘要加硬上限：标题最多 36 字，整段最多 1200 字；分区多、标题长时不再无限推高每轮 token。
+
+### Fixed
+
+- 面板端口被占用时，`startServer()` 的 `ready` 现在会 reject，不再把 `EADDRINUSE` 变成未捕获异常打崩宿主。
+
+### Tests
+
+- 66 项库测试通过（新增撤回记账、索引截断、端口冲突用例）。
+
 ## [0.7.0] - 2026-12-06
 
 ### Added

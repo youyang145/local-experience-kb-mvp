@@ -31,6 +31,11 @@ function defaultAccounting() {
     pinned: false,
     last_seen_at: '',
     last_used_at: '',
+    last_event_type: '',
+    last_event_at: '',
+    last_event_used: 0,
+    last_event_succeeded: 0,
+    last_event_occurrences: 0,
   }
 }
 
@@ -182,6 +187,11 @@ export function applyUse(db, home, id, { result = 'unknown', method = 'self', no
     exp.accounting.last_used_at = nowIso()
     exp.accounting.last_result = result
     exp.accounting.last_method = method
+    exp.accounting.last_event_type = 'apply'
+    exp.accounting.last_event_at = exp.accounting.last_used_at
+    exp.accounting.last_event_used = 1
+    exp.accounting.last_event_succeeded = result === 'success' ? 1 : 0
+    exp.accounting.last_event_occurrences = 0
     if (note) exp.accounting.last_note = note
     if (method === 'human') exp.editor = 'human'
   })
@@ -192,7 +202,32 @@ export function recordOccurrence(db, home, id, { note = '' } = {}) {
   return mutate(db, home, id, (exp) => {
     exp.accounting.occurrences += 1
     exp.accounting.last_seen_at = nowIso()
+    exp.accounting.last_event_type = 'occurrence'
+    exp.accounting.last_event_at = exp.accounting.last_seen_at
+    exp.accounting.last_event_used = 0
+    exp.accounting.last_event_succeeded = 0
+    exp.accounting.last_event_occurrences = 1
     if (note) exp.accounting.last_note = note
+  })
+}
+
+/** 撤回最近一次记账：只回滚 last_event，不碰更早的账。 */
+export function undoLastEvent(db, home, id) {
+  return mutate(db, home, id, (exp) => {
+    const acc = exp.accounting
+    if (!acc.last_event_type) throw new Error('没有可撤回的最近记账')
+    acc.used = Math.max(0, acc.used - (acc.last_event_used ?? 0))
+    acc.succeeded = Math.max(0, acc.succeeded - (acc.last_event_succeeded ?? 0))
+    acc.occurrences = Math.max(0, acc.occurrences - (acc.last_event_occurrences ?? 0))
+    acc.last_event_type = ''
+    acc.last_event_at = ''
+    acc.last_event_used = 0
+    acc.last_event_succeeded = 0
+    acc.last_event_occurrences = 0
+    if (acc.last_result) {
+      acc.last_result = ''
+      acc.last_method = ''
+    }
   })
 }
 

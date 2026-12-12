@@ -12,7 +12,7 @@ import { openDb, upsertBlock, getBlock, searchBlocks, softDelete } from '../src/
 import { buildCandidate } from '../src/capture.mjs'
 import { writeBlockFile, readBlockFile, moveToTrash } from '../src/blocks.mjs'
 import {
-  makeExperience, applyUse, recordOccurrence, refine, merge, transplant,
+  makeExperience, applyUse, recordOccurrence, undoLastEvent, refine, merge, transplant,
   refute, vote, pin, promote, priority, experienceOf, listExperiences,
   orphanExperiences,
 } from '../src/experience.mjs'
@@ -67,6 +67,31 @@ test('优先级：4√复现 + 3成功 + 2使用 + 2补充 + 5人票', () => {
     assert.equal(got.accounting.occurrences, 3)
     assert.equal(got.accounting.refined, 1)
     assert.equal(got.version, 2)
+    db.close()
+  } finally { cleanup() }
+})
+
+test('记账可撤回最近一次：套用/复现都能回滚，不能回滚第二次', () => {
+  const { dir, cleanup } = tempHome()
+  try {
+    const { db, experience } = setup(dir)
+    const exp = experience('一条用来测试撤回的经验')
+    applyUse(db, dir, exp.id, { result: 'success' })
+    recordOccurrence(db, dir, exp.id)
+    const afterOccurrence = undoLastEvent(db, dir, exp.id)
+    assert.equal(afterOccurrence.accounting.occurrences, 0)
+    assert.equal(afterOccurrence.accounting.used, 1)
+    assert.equal(afterOccurrence.accounting.succeeded, 1)
+    // 只保留最近一次，撤回后更早的 apply 不再可撤回。
+    assert.throws(() => undoLastEvent(db, dir, exp.id), /没有可撤回/)
+    const raw = readBlockFile(getBlock(db, exp.id).path)
+    assert.equal(raw.accounting.last_event_type, '')
+
+    const one = experience('只记了一次套用的经验')
+    applyUse(db, dir, one.id, { result: 'success' })
+    const undone = undoLastEvent(db, dir, one.id)
+    assert.equal(undone.accounting.used, 0)
+    assert.equal(undone.accounting.succeeded, 0)
     db.close()
   } finally { cleanup() }
 })

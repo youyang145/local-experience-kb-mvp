@@ -73,7 +73,7 @@ dsh plugin --profile <profile> add github:youyang145/dsh-plugin-local-kb --ignor
 ## 测试
 
 ```bash
-npm test                   # 63 项库测试（顺序导入，不依赖 test runner 子进程）
+npm test                   # 66 项库测试（顺序导入，不依赖 test runner 子进程）
 node 测试/run-checks.mjs   # 12 项端到端检查（在骨架仓库里）
 ```
 
@@ -127,4 +127,3 @@ node bin/kb.mjs deep "关键词" --profile balanced
 ## 许可
 
 Apache-2.0。设计文档与手稿在骨架仓库，CC BY 4.0。
-

@@ -6,7 +6,7 @@
  */
 import { searchBlocks, getBlock, fallbackLike, counts } from './db.mjs'
 import { searchWithWarnings } from './warnings.mjs'
-import { segments } from './text.mjs'
+import { segments, clip } from './text.mjs'
 
 const SMALL_TALK = /^(你好|您好|hi|hello|嗨|在吗|谢谢|多谢|谢了|早|早安|晚安|好的|ok|嗯|哈哈)[!！。.~～\s]*$/i
 const CHAT_PREFIX = /^(今天天气|天气|吃了吗|吃饭了吗|在干嘛|干嘛呢|无聊|好累|累了|心情|周末|早安|早上好|中午好|晚上好)/
@@ -22,7 +22,7 @@ export function shouldConsult(query) {
 }
 
 /** 索引摘要：总量 + 分区（知识/经验分列）+ 每区几条标题，给 AI 当"目录"。 */
-export function indexSummary(db, { topDomains = 8, titlesPerDomain = 2 } = {}) {
+export function indexSummary(db, { topDomains = 8, titlesPerDomain = 2, titleMax = 36, maxChars = 1200 } = {}) {
   const totals = counts(db)
   const head = `库：${totals.blocks} 块（知识 ${totals.knowledge} / 经验 ${totals.experience}）｜小经验区 ${totals.probation}｜反例 ${totals.refuted}`
 
@@ -51,21 +51,24 @@ export function indexSummary(db, { topDomains = 8, titlesPerDomain = 2 } = {}) {
     const rows = titleStmt.all(d.domain, titlesPerDomain)
     const label = d.domain === '待分区' ? '待分区·收件箱' : d.domain
     const types = [countsByType.knowledge ? `知识 ${countsByType.knowledge}` : '', countsByType.experience ? `经验 ${countsByType.experience}` : ''].filter(Boolean).join(' / ')
-    const titles = rows.map((row) => `${row.type === 'experience' ? '经验·' : ''}${row.title}`).join('、')
+    const titles = rows.map((row) => `${row.type === 'experience' ? '经验·' : ''}${clip(row.title, titleMax)}`).join('、')
     return {
       domain: d.domain,
       count: d.n,
       knowledge: countsByType.knowledge,
       experience: countsByType.experience,
       titles: rows.map((row) => row.title),
-      line: `${label}（${d.n}${types ? '｜' + types : ''}）：${titles || '—'}`,
+      line: `${clip(label, 28)}（${d.n}${types ? '｜' + types : ''}）：${titles || '—'}`,
     }
   })
 
   const hidden = typeMap.size - list.length
   const lines = [head, ...list.map((d) => d.line)]
   if (hidden > 0) lines.push(`…还有 ${hidden} 个分区未列出，需要时调 kb_index 看全部`)
-  return { text: lines.join('\n'), domains: list, totals }
+  let text = lines.join('\n')
+  // 每轮注入的 L1 必须有硬上限：标题再长、分区名再长，也不能把上下文拖爆。
+  if (text.length > maxChars) text = `${text.slice(0, Math.max(0, maxChars - 24))}\n…（索引已截断，调 kb_index 看全部）`
+  return { text, domains: list, totals }
 }
 /**
  * 软化检索：整句查不到时，拆成词逐个 LIKE，合并去重。
