@@ -769,15 +769,19 @@ function viewSettings() {
           <label><input type="checkbox" id="bk-index" checked /> 包含索引</label>
           <label>保留最近 <input id="bk-keep" type="number" min="0" max="50" value="5" /> 个</label>
           <button class="btn primary" data-act="backup-now">立即备份</button>
+          <button class="btn" data-act="backup-pick">从文件导入</button>
+          <input id="bk-file" type="file" accept=".zip,application/zip" hidden />
         </div>
+        <p class="dim">只接受本工具生成的备份包（含 manifest.json）；导入时先校验格式、文件清单和哈希，再加入备份列表，确认后再点「恢复」。</p>
         <div class="backup-list">
           ${(state.backups ?? []).length
             ? state.backups.map((b) => `
               <div class="backup-row">
                 <div class="backup-meta">
                   <b>${esc(b.name)}</b>
-                  <span class="dim">${(b.bytes / 1024).toFixed(0)} KB · ${esc(String(b.mtime).slice(0, 16).replace('T', ' '))}</span>
+                  <span class="dim">${(b.bytes / 1024).toFixed(0)} KB · 备份时间 ${esc(b.createdAt ? new Date(b.createdAt).toLocaleString('zh-CN', { hour12: false }) : String(b.mtime).slice(0, 19).replace('T', ' '))}</span>
                 </div>
+                <button class="btn small" data-export="${esc(b.name)}">导出</button>
                 <button class="btn small" data-restore="${esc(b.name)}">恢复</button>
               </div>`).join('')
             : '<p class="dim">还没有备份包，点「立即备份」生成一个。</p>'}
@@ -979,6 +983,39 @@ function bind() {
   document.querySelectorAll('[data-restore]').forEach((btn) => {
     btn.onclick = () => openRestoreDialog(btn.dataset.restore)
   })
+  document.querySelectorAll('[data-export]').forEach((btn) => {
+    btn.onclick = () => {
+      const name = btn.dataset.export
+      const link = document.createElement('a')
+      link.href = `/api/backups/download?name=${encodeURIComponent(name)}`
+      link.download = name
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+    }
+  })
+  const backupFile = $('#bk-file')
+  if (backupFile) {
+    backupFile.onchange = async () => {
+      const file = backupFile.files?.[0]
+      backupFile.value = ''
+      if (!file) return
+      try {
+        const res = await fetch('/api/backups/upload', {
+          method: 'POST',
+          headers: { 'content-type': 'application/zip' },
+          body: file,
+        })
+        const data = await res.json().catch(() => ({}))
+        if (!res.ok) throw new Error(data.error ?? `HTTP ${res.status}`)
+        state.backups = await api('/api/backups')
+        render()
+        toast(`已导入 ${data.data?.files ?? '?'} 个文件；请在列表里点「恢复」`)
+      } catch (error) {
+        toast(`导入失败：${String(error?.message ?? error)}`)
+      }
+    }
+  }
   document.querySelectorAll('[data-graph-crumb]').forEach((node) => {
     node.onclick = () => { state.graphPath = (state.graphPath ?? []).slice(0, Number(node.dataset.graphCrumb)); render() }
   })
@@ -1035,6 +1072,10 @@ function bind() {
           render()
           const pruned = result.pruned?.length ? `，清理 ${result.pruned.length} 个旧包` : ''
           return toast(`已备份 ${result.files} 个文件${pruned}`)
+        }
+        if (act === 'backup-pick') {
+          $('#bk-file')?.click()
+          return
         }
         if (act === 'mcp-enable' || act === 'mcp-disable') {
           const enable = act === 'mcp-enable'
@@ -1546,10 +1587,6 @@ async function boot() {
 }
 
 boot()
-
-
-
-
 
 
 

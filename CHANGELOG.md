@@ -2,6 +2,24 @@
 
 本项目遵循 Keep a Changelog 与语义化版本。
 
+## [0.9.0] - 2026-12-13
+
+### Added
+
+- 面板备份外部导入：选择本工具的 zip，先校验 `manifest.json`、格式、文件清单和 sha256，再放进 `_backup/`，不自动恢复。
+- 面板备份导出：每个备份包提供下载，走 `/api/backups/download`，只允许 `_backup/` 下的 zip。
+- 备份列表显示 **manifest.createdAt**，精确到秒；外部导入的包保留原备份时间，读不到才退回文件 mtime。
+- 新增 `test/backup-http.test.mjs`，覆盖合法包上传/下载与普通 zip 拒绝。
+
+### Security / limits
+
+- 导入上限 256 MB；只接受本工具格式，任意 Markdown/JSON/普通 zip 不进入恢复流程；
+- 哈希校验只证明完整性，不证明来源可信；恢复仍由人确认。
+
+### Tests
+
+- 67 项库测试通过。
+
 ## [0.8.0] - 2026-12-12
 
 ### Added

@@ -111,7 +111,16 @@ export function listBackups(home) {
     .map((name) => {
       const abs = path.join(dir, name)
       const stat = fs.statSync(abs)
-      return { name, path: abs, bytes: stat.size, mtime: stat.mtime.toISOString() }
+      let createdAt = ''
+      try {
+        const entries = readZip(fs.readFileSync(abs))
+        const buf = entries.get(MANIFEST)
+        if (buf) {
+          const meta = JSON.parse(buf.toString('utf8'))
+          if (typeof meta.createdAt === 'string') createdAt = meta.createdAt
+        }
+      } catch { /* 坏包/旧包：保留文件时间兜底 */ }
+      return { name, path: abs, bytes: stat.size, mtime: stat.mtime.toISOString(), createdAt }
     })
     .sort((a, b) => b.mtime.localeCompare(a.mtime))
 }
@@ -214,7 +223,6 @@ export function restoreBackup(home, zipPath, { mode = 'merge', dryRun = false } 
 
   return { ...stats, manifest: { createdAt: manifest.createdAt, fileCount: manifest.fileCount } }
 }
-
 
 
 

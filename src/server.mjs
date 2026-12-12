@@ -26,7 +26,7 @@ import { softSearch } from './consult.mjs'
 import { deepScan } from './deepscan.mjs'
 import { searchWithWarnings, warningsForApply } from './warnings.mjs'
 import { handleMcp, mcpInfo, setMcpEnabled } from './mcp.mjs'
-import { createBackup, listBackups, restoreBackup } from './backup.mjs'
+import { createBackup, inspectBackup, listBackups, restoreBackup } from './backup.mjs'
 import { parseOutline } from './outline.mjs'
 import { repair } from './mapping.mjs'
 import { pending, pendingCount } from './review.mjs'
@@ -57,6 +57,17 @@ async function readJson(req) {
   }
   if (!data) return {}
   return JSON.parse(data)
+}
+
+async function readRaw(req, limit = 256 * 1024 * 1024) {
+  const chunks = []
+  let size = 0
+  for await (const chunk of req) {
+    size += chunk.length
+    if (size > limit) throw new Error('备份包太大（上限 256 MB）')
+    chunks.push(chunk)
+  }
+  return Buffer.concat(chunks)
 }
 
 function serveStatic(res, pathname) {
@@ -213,6 +224,60 @@ export function createHandler({ home }) {
           keep: Number(body.keep ?? 0),
         })
         json(res, 200, { ok: true, data: result })
+        return
+      }
+      // 从浏览器选择一个外部 zip：先校验，再放进 _backup，用户再走现有恢复确认。
+      if (req.method === 'POST' && url.pathname === '/api/backups/upload') {
+        let raw
+        try {
+          raw = await readRaw(req)
+        } catch (error) {
+          json(res, 413, { ok: false, error: String(error?.message ?? error) })
+          return
+        }
+        if (!raw.length) {
+          json(res, 400, { ok: false, error: '空文件' })
+          return
+        }
+        const dir = path.join(home, '_backup')
+        fs.mkdirSync(dir, { recursive: true })
+        const stampName = new Date().toISOString().replace(/[-:TZ.]/g, '').slice(0, 14)
+        const name = `import-${stampName}-${Math.random().toString(36).slice(2, 8)}.zip`
+        const target = path.join(dir, name)
+        const tmp = `${target}.tmp-${process.pid}-${Date.now()}`
+        try {
+          fs.writeFileSync(tmp, raw)
+          const info = inspectBackup(tmp)
+          if (info.problems?.length) throw new Error(info.problems.join('；'))
+          fs.renameSync(tmp, target)
+          json(res, 200, {
+            ok: true,
+            data: {
+              name,
+              bytes: raw.length,
+              files: info.manifest?.files?.length ?? info.entries?.length ?? 0,
+              createdAt: info.manifest?.createdAt ?? '',
+            },
+          })
+        } catch (error) {
+          try { fs.unlinkSync(tmp) } catch { /* ignore */ }
+          json(res, 400, { ok: false, error: `不是有效的备份包：${String(error?.message ?? error)}` })
+        }
+        return
+      }
+      if (req.method === 'GET' && url.pathname === '/api/backups/download') {
+        const name = path.basename(String(url.searchParams.get('name') ?? ''))
+        if (!name.endsWith('.zip')) { json(res, 400, { ok: false, error: '备份名不合法' }); return }
+        const target = path.join(home, '_backup', name)
+        if (!fs.existsSync(target)) { json(res, 404, { ok: false, error: '找不到这个备份' }); return }
+        const stat = fs.statSync(target)
+        res.writeHead(200, {
+          'content-type': 'application/zip',
+          'content-length': stat.size,
+          'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(name)}`,
+          'cache-control': 'no-store',
+        })
+        fs.createReadStream(target).pipe(res)
         return
       }
       if (req.method === 'POST' && url.pathname === '/api/restore') {
@@ -559,8 +624,6 @@ export function startServer({ home = kbHome(), port = 7788, host = '127.0.0.1' }
   ready.catch(() => {})
   return { server, url, home, ready }
 }
-
-
 
 
 
