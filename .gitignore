@@ -3,3 +3,9 @@ _data/
 *.db-wal
 *.db-shm
 .DS_Store
+index.db
+kb.json
+test/.tmp-*/
+blocks/
+_trash/
+_conflicts/
